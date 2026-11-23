@@ -6,7 +6,7 @@ resource "libvirt_volume" "ubuntu_disk" {
 
   target = {
     format = {
-      type = "qcow2"
+      type = "raw"
     }
   }
 }
