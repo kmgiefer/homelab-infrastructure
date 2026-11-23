@@ -1,0 +1,29 @@
+- name: Configure baseline Ubuntu servers
+  hosts: ubuntu_servers
+  become: true
+
+  tasks:
+    - name: Update APT package cache
+      ansible.builtin.apt:
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Upgrade installed packages
+      ansible.builtin.apt:
+        upgrade: safe
+
+    - name: Install common utilities
+      ansible.builtin.apt:
+        name:
+          - curl
+          - wget
+          - git
+          - vim
+          - htop
+          - unzip
+          - net-tools
+        state: present
+
+    - name: Set system timezone
+      community.general.timezone:
+        name: Etc/UTC
