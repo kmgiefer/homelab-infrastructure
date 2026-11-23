@@ -1,0 +1,26 @@
+---
+- name: Deploy Uptime Kuma
+  hosts: ubuntu_servers
+  become: true
+
+  tasks:
+    - name: Create the Uptime Kuma directory
+      ansible.builtin.file:
+        path: /opt/uptime-kuma
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Copy the Compose file
+      ansible.builtin.copy:
+        src: files/uptime-kuma/compose.yaml
+        dest: /opt/uptime-kuma/compose.yaml
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Start Uptime Kuma
+      community.docker.docker_compose_v2:
+        project_src: /opt/uptime-kuma
+        state: present
