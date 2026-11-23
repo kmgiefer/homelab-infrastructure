@@ -1,14 +1,23 @@
 # Terraform
-**/.terraform/*
+**/.terraform/
 *.tfstate
 *.tfstate.*
 *.tfplan
 crash.log
 crash.*.log
 
-# Sensitive variable files
+# Terraform variable files
 *.tfvars
 *.tfvars.json
+
+# Ansible
+**/ansible.log
+
+# SSH keys and secrets
+*.pem
+*.key
+.env
+.env.*
 
 # OS files
 .DS_Store
