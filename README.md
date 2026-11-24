@@ -85,8 +85,17 @@ ssh -N -L 3001:<guest-reserved-ip>:3001 <user>@<host-lan-address>
 
 Keep the tunnel open, then visit [http://localhost:3001](http://localhost:3001).
 
+## Prometheus metrics
+
+Ansible deploys Prometheus and Node Exporter alongside Uptime Kuma. Prometheus scrapes itself and Node Exporter on the Ubuntu VM every 30 seconds. Metrics are retained for up to seven days, with a 1 GB storage cap.
+
+Node Exporter reports the VM’s CPU, memory, filesystem, and network metrics. It reads the VM filesystem read-only. The Lenovo virtualization host is not yet instrumented.
+
+Access the Prometheus UI through an SSH tunnel:
+
+```bash
+ssh -N -L 9090:<guest-reserved-ip>:9090 <user>@<host-lan-address>
 ## Roadmap
 
-- Add Prometheus and a metrics exporter to practice time-series monitoring.
 - Document backup and restore procedures for VM and application data.
 - Add automated Terraform and Ansible validation to the repository.
