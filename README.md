@@ -4,6 +4,8 @@ A small infrastructure-as-code homelab built with Terraform, KVM/libvirt, Ansibl
 
 ## Architecture
 
+Terraform manages the VM through libvirt. Ansible configures the guest over SSH and deploys the monitoring services with Docker Compose. Uptime Kuma checks service availability; Prometheus collects operating system metrics from the VM.
+
 ```mermaid
 flowchart LR
     Mac[Admin workstation]
@@ -27,28 +29,33 @@ flowchart LR
     Prometheus -->|Scrapes CPU, memory, disk, network metrics| NodeExporter
 ```
 
-Terraform manages the VM and its storage. Ansible configures the guest and deploys Docker workloads. Uptime Kuma checks SSH availability on the host and guest.
-
 ## Technology
 
 | Layer | Technology | Purpose |
 | --- | --- | --- |
 | Virtualization host | Ubuntu Server, KVM, QEMU, libvirt | Runs and manages the virtual machine |
-| Infrastructure provisioning | Terraform, `dmacvicar/libvirt` provider | Defines the VM and disk |
+| Infrastructure provisioning | Terraform, `dmacvicar/libvirt` provider | Defines the VM and its disk |
 | Guest configuration | Ansible | Installs Docker Engine and Docker Compose |
-| Application deployment | Docker Compose | Runs Uptime Kuma with persistent data |
-| Availability monitoring | Uptime Kuma | Checks host and guest TCP services |
+| Container deployment | Docker Compose | Runs the monitoring services |
+| Availability monitoring | Uptime Kuma | Checks TCP service availability on the host and guest |
+| Metrics monitoring | Prometheus and Node Exporter | Collects and stores metrics from the Ubuntu VM |
 
 ## Repository layout
 
 ```text
 homelab-infrastructure/
 ├── ansible-homelab/
+│   ├── README.md
 │   ├── inventory/
 │   ├── playbooks/
 │   │   ├── docker.yml
 │   │   ├── monitoring.yml
-│   │   └── files/uptime-kuma/compose.yaml
+│   │   └── files/
+│   │       ├── prometheus/
+│   │       │   ├── compose.yaml
+│   │       │   └── prometheus.yml
+│   │       └── uptime-kuma/
+│   │           └── compose.yaml
 │   └── requirements.yml
 └── terraform-homelab/
     └── terraform/
@@ -58,56 +65,60 @@ homelab-infrastructure/
 
 ## Current deployment
 
-- One Ubuntu Server guest, managed as a libvirt domain.
-- A 25 GiB virtual disk stored in the default libvirt pool.
-- The disk uses raw format; Terraform configuration matches the existing volume.
-- The guest receives its address from libvirt DHCP, with a reservation for a predictable address.
-- Docker Engine and the Compose plugin are installed on the guest by Ansible.
-- Uptime Kuma runs as a Compose service and stores its application data in a named Docker volume.
-- Kuma’s web port is bound to the guest’s reserved libvirt address. Access it through an SSH tunnel; no router port forwarding is configured.
+- An Ubuntu Server guest runs as a libvirt domain.
+- The VM has a 25 GiB virtual disk using raw format.
+- The guest receives a predictable address through a libvirt DHCP reservation.
+- Ansible installs Docker Engine and the Compose plugin on the guest.
+- Uptime Kuma runs in Docker Compose and stores its data in a named Docker volume.
+- Prometheus and Node Exporter run in Docker Compose. Prometheus stores metrics in a named volume.
+- Prometheus scrapes the VM’s CPU, memory, filesystem, and network metrics every 30 seconds. Its data retention is capped at seven days or 1 GB.
+- Node Exporter collects metrics from the Ubuntu VM. The Lenovo virtualization host is not yet a Prometheus metrics target.
+- The Kuma and Prometheus web interfaces listen on the VM’s loopback interface and are accessed through an SSH tunnel.
 
 ## Managing the infrastructure
 
-Run Terraform from `terraform-homelab/terraform`:
+Run Terraform from the repository root:
 
 ```bash
+cd terraform-homelab/terraform
 terraform init
 terraform plan
 ```
 
 Review the plan before applying infrastructure changes.
 
-Run Ansible from `ansible-homelab`:
+Run Ansible from the repository root:
 
 ```bash
+cd ansible-homelab
 ansible-galaxy collection install -r requirements.yml
 ansible-playbook playbooks/docker.yml --ask-become-pass
 ansible-playbook playbooks/monitoring.yml --ask-become-pass
 ```
 
-The Docker playbook installs Docker Engine and Compose from Docker’s official Ubuntu package repository. The monitoring playbook deploys Uptime Kuma using `community.docker.docker_compose_v2`.
+The Docker playbook installs Docker Engine and Compose from Docker’s official Ubuntu package repository. The monitoring playbook deploys Uptime Kuma, Prometheus, and Node Exporter using `community.docker.docker_compose_v2`.
 
-## Accessing Uptime Kuma
+## Accessing the monitoring interfaces
 
-From the admin workstation, open an SSH tunnel through the Ubuntu host:
+From the admin workstation, open an SSH tunnel through the Ubuntu host to the VM:
 
 ```bash
-ssh -N -L 3001:<guest-reserved-ip>:3001 <user>@<host-lan-address>
+ssh -N -J <user>@<host-lan-address> \
+  -L 3001:127.0.0.1:3001 \
+  -L 9090:127.0.0.1:9090 \
+  <user>@<guest-reserved-address>
 ```
 
-Keep the tunnel open, then visit [http://localhost:3001](http://localhost:3001).
+Keep the tunnel open, then visit:
 
-## Prometheus metrics
+- Uptime Kuma: [http://localhost:3001](http://localhost:3001)
+- Prometheus: [http://localhost:9090](http://localhost:9090)
 
-Ansible deploys Prometheus and Node Exporter alongside Uptime Kuma. Prometheus scrapes itself and Node Exporter on the Ubuntu VM every 30 seconds. Metrics are retained for up to seven days, with a 1 GB storage cap.
+Replace the placeholders with your local SSH account and network addresses.
 
-Node Exporter reports the VM’s CPU, memory, filesystem, and network metrics. It reads the VM filesystem read-only. The Lenovo virtualization host is not yet instrumented.
-
-Access the Prometheus UI through an SSH tunnel:
-
-```bash
-ssh -N -L 9090:<guest-reserved-ip>:9090 <user>@<host-lan-address>
 ## Roadmap
 
+- Add Node Exporter metrics for the Lenovo virtualization host.
 - Document backup and restore procedures for VM and application data.
 - Add automated Terraform and Ansible validation to the repository.
+- Consider Grafana dashboards as the monitoring setup grows.
