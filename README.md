@@ -1,18 +1,30 @@
 # Homelab Infrastructure
 
-A small infrastructure-as-code homelab built with Terraform, KVM/libvirt, Ansible, Docker, and Uptime Kuma.
+A small infrastructure-as-code homelab built with Terraform, KVM/libvirt, Ansible, Docker, Uptime Kuma, and Prometheus.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-    Mac[Admin workstation] -->|SSH and tunnel| Host[Ubuntu Server host]
-    Terraform[Terraform] -->|libvirt provider| Host
-    Ansible[Ansible] -->|SSH configuration| VM[Ubuntu Server VM]
-    Host -->|KVM / QEMU / libvirt NAT| VM
-    VM -->|Docker Compose| Kuma[Uptime Kuma]
-    Kuma -->|TCP checks| Host
-    Kuma -->|TCP checks| VM
+    Mac[Admin workstation]
+    Host[Ubuntu Server host<br/>Terraform, Ansible, KVM/QEMU, libvirt]
+    VM[Ubuntu Server VM]
+    Docker[Docker Engine + Compose]
+    Kuma[Uptime Kuma]
+    Prometheus[Prometheus]
+    NodeExporter[Node Exporter<br/>VM metrics]
+
+    Mac -->|SSH administration| Host
+    Mac -->|SSH tunnel via host to loopback UIs| VM
+    Host -->|Terraform / libvirt / NAT| VM
+    Host -->|Ansible over SSH| VM
+    VM --> Docker
+    Docker --> Kuma
+    Docker --> Prometheus
+    Docker --> NodeExporter
+    Kuma -->|TCP availability checks| Host
+    Kuma -->|TCP availability checks| VM
+    Prometheus -->|Scrapes CPU, memory, disk, network metrics| NodeExporter
 ```
 
 Terraform manages the VM and its storage. Ansible configures the guest and deploys Docker workloads. Uptime Kuma checks SSH availability on the host and guest.
