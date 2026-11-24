@@ -24,3 +24,32 @@
       community.docker.docker_compose_v2:
         project_src: /opt/uptime-kuma
         state: present
+
+    - name: Create the Prometheus directory
+      ansible.builtin.file:
+        path: /opt/prometheus
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Copy Prometheus configuration
+      ansible.builtin.copy:
+        src: files/prometheus/prometheus.yml
+        dest: /opt/prometheus/prometheus.yml
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Copy Prometheus Compose file
+      ansible.builtin.copy:
+        src: files/prometheus/compose.yaml
+        dest: /opt/prometheus/compose.yaml
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Start Prometheus
+      community.docker.docker_compose_v2:
+        project_src: /opt/prometheus
+        state: present
