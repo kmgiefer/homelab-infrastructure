@@ -1,5 +1,57 @@
 ---
-- name: Deploy Uptime Kuma
+- name: Export metrics from the libvirt host
+  hosts: libvirt_hosts
+  connection: local
+  become: true
+
+  tasks:
+    - name: Check that the libvirt bridge has an IPv4 address
+      ansible.builtin.assert:
+        that:
+          - ansible_facts['virbr0']['ipv4']['address'] is defined
+        fail_msg: "The virbr0 interface needs an IPv4 address for host metrics."
+
+    - name: Install Node Exporter
+      ansible.builtin.apt:
+        name: prometheus-node-exporter
+        state: present
+        update_cache: true
+
+    - name: Create the Node Exporter systemd override directory
+      ansible.builtin.file:
+        path: /etc/systemd/system/prometheus-node-exporter.service.d
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Bind Node Exporter to the libvirt bridge
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/prometheus-node-exporter.service.d/override.conf
+        owner: root
+        group: root
+        mode: "0644"
+        content: |
+          [Service]
+          ExecStart=
+          ExecStart=/usr/bin/prometheus-node-exporter --web.listen-address={{ ansible_facts['virbr0']['ipv4']['address'] }}:9100
+      notify: Restart Node Exporter
+
+    - name: Enable and start Node Exporter
+      ansible.builtin.systemd_service:
+        name: prometheus-node-exporter
+        daemon_reload: true
+        enabled: true
+        state: started
+
+  handlers:
+    - name: Restart Node Exporter
+      ansible.builtin.systemd_service:
+        name: prometheus-node-exporter
+        daemon_reload: true
+        state: restarted
+
+- name: Deploy Uptime Kuma and Prometheus
   hosts: ubuntu_servers
   become: true
 
@@ -12,7 +64,7 @@
         group: root
         mode: "0755"
 
-    - name: Copy the Compose file
+    - name: Copy the Uptime Kuma Compose file
       ansible.builtin.copy:
         src: files/uptime-kuma/compose.yaml
         dest: /opt/uptime-kuma/compose.yaml
@@ -33,13 +85,14 @@
         group: root
         mode: "0755"
 
-    - name: Copy Prometheus configuration
-      ansible.builtin.copy:
-        src: files/prometheus/prometheus.yml
+    - name: Template Prometheus configuration
+      ansible.builtin.template:
+        src: files/prometheus/prometheus.yml.j2
         dest: /opt/prometheus/prometheus.yml
         owner: root
         group: root
         mode: "0644"
+      notify: Restart Prometheus
 
     - name: Copy Prometheus Compose file
       ansible.builtin.copy:
@@ -53,3 +106,11 @@
       community.docker.docker_compose_v2:
         project_src: /opt/prometheus
         state: present
+
+  handlers:
+    - name: Restart Prometheus
+      community.docker.docker_compose_v2:
+        project_src: /opt/prometheus
+        services:
+          - prometheus
+        state: restarted
