@@ -133,8 +133,13 @@ Prometheus scrapes the VM’s Node Exporter and the host’s Node Exporter every
 
 Node Exporter reports CPU, memory, filesystem, and network metrics. The VM exporter reads the guest filesystem read-only. Prometheus data is retained for up to seven days, with a 1 GB size limit.
 
+## Backup and restore
+
+A manual backup is stored on an external drive. The backup image passed an integrity check; a full restore has not yet been tested.
+
+See the [backup and restore runbook](docs/backup-and-restore.md).
+
 ## Roadmap
 
-- Document backup and restore procedures for VM and application data.
 - Add automated Terraform and Ansible validation to the repository.
 - Add a Grafana dashboard for host and VM metrics.
