@@ -34,7 +34,7 @@ flowchart LR
     Prometheus -->|Scrapes host metrics over libvirt bridge| HostExporter
 ```
 
-Terraform manages the VM and its storage. Ansible configures Node Exporter on the virtualization host and uses SSH to configure the guest and deploy its Docker services. Prometheus collects metrics from both the VM and the host. Uptime Kuma checks TCP availability on the host and guest.
+Terraform manages the VM definition and its storage. Ubuntu is installed on the disk by hand. Ansible configures Node Exporter on the virtualization host and uses SSH to configure the guest and deploy its Docker services. Prometheus collects metrics from both the VM and the host. Uptime Kuma checks TCP availability on the host and guest.
 
 ## Technology
 
@@ -51,9 +51,12 @@ Terraform manages the VM and its storage. Ansible configures Node Exporter on th
 
 ```text
 homelab-infrastructure/
+├── .github/workflows/
+│   └── validate.yml
 ├── ansible-homelab/
+│   ├── ansible.cfg
 │   ├── inventory/
-│   │   └── hosts.yml
+│   │   └── hosts.example.yml
 │   ├── playbooks/
 │   │   ├── base.yml
 │   │   ├── docker.yml
@@ -65,10 +68,15 @@ homelab-infrastructure/
 │   │       └── uptime-kuma/
 │   │           └── compose.yaml
 │   └── requirements.yml
-└── terraform-homelab/
-    └── terraform/
-        ├── main.tf
-        └── .terraform.lock.hcl
+├── docs/
+│   └── backup-and-restore.md
+├── terraform-homelab/
+│   └── terraform/
+│       ├── .terraform.lock.hcl
+│       ├── main.tf
+│       └── providers.tf
+├── LICENSE
+└── README.md
 ```
 
 ## Current deployment
@@ -84,20 +92,51 @@ homelab-infrastructure/
 - Prometheus scrapes itself, the VM exporter, and the host exporter. Ansible generates the host target from gathered facts, so its private address is not hardcoded in the repository.
 - The Kuma and Prometheus web interfaces are bound to the VM’s loopback interface and accessed through an SSH tunnel. No router port forwarding is configured.
 
-## Managing the infrastructure
+## Prerequisites
 
-Run Terraform from `terraform-homelab/terraform`:
+On the virtualization host:
+
+- An x86_64 Ubuntu Server installation with KVM/QEMU and libvirt, including the `default` storage pool and NAT network (`virbr0`).
+- A user with sudo access who can manage `qemu:///system`, usually through the `libvirt` group.
+- Terraform 1.17 or later.
+- Ansible, tested with ansible-core 2.22.
+- An Ubuntu Server ISO for installing the guest.
+
+The VM uses the `pc-i440fx-10.2` machine type. If your QEMU version does not offer it, change `type_machine` in `main.tf` to one listed by `qemu-system-x86_64 -machine help`.
+
+## First-time setup
+
+Run these steps on the virtualization host.
+
+### 1. Create the VM
 
 ```bash
+cd terraform-homelab/terraform
 terraform init
-terraform fmt -check
-terraform validate
 terraform plan
+terraform apply
 ```
 
-Review the plan before applying infrastructure changes.
+Terraform creates a **blank** disk and a VM that boots from it. It does not install an operating system.
 
-Run Ansible from `ansible-homelab` on the virtualization host. The inventory uses a local connection for host monitoring and SSH for guest configuration:
+### 2. Install Ubuntu in the VM
+
+Attach the Ubuntu Server ISO with a libvirt tool such as `virt-manager`, boot from it, and install Ubuntu with the OpenSSH server enabled. Then detach the ISO and run `terraform plan` to check that the VM matches the configuration again.
+
+Add a DHCP reservation for the guest to the libvirt `default` network, and make sure the host can connect to the guest by SSH key. Connect once by hand and verify the host key, because Ansible's host key checking is enabled.
+
+### 3. Create your inventory
+
+```bash
+cd ansible-homelab
+cp inventory/hosts.example.yml inventory/hosts.yml
+```
+
+Edit `hosts.yml` with the guest's address, login, and time zone. Git ignores this file.
+
+### 4. Configure the guest and monitoring
+
+`ansible.cfg` uses `sudo.ws` for privilege escalation. If your systems do not have that command, change `become_exe` to `sudo`.
 
 ```bash
 ansible-galaxy collection install -r requirements.yml
@@ -106,7 +145,23 @@ ansible-playbook playbooks/docker.yml --ask-become-pass
 ansible-playbook playbooks/monitoring.yml --ask-become-pass
 ```
 
+`--ask-become-pass` takes one password, so the monitoring playbook expects the same sudo password on the host and the guest.
+
 The Docker playbook installs Docker Engine and Compose from Docker’s official Ubuntu package repository. The monitoring playbook configures Node Exporter on the host, then deploys Uptime Kuma, Prometheus, and the VM’s Node Exporter.
+
+## Making changes
+
+Check Terraform changes from `terraform-homelab/terraform`, and review the plan before applying it:
+
+```bash
+terraform fmt -check
+terraform validate
+terraform plan
+```
+
+The VM disk has `prevent_destroy` set, so Terraform refuses any plan that would delete it.
+
+GitHub Actions checks Terraform formatting and validity, Ansible syntax and lint rules, and the Compose files, and scans the Git history for secrets. It does not connect to the homelab.
 
 ## Accessing the web interfaces
 
@@ -133,6 +188,14 @@ Prometheus scrapes the VM’s Node Exporter and the host’s Node Exporter every
 
 Node Exporter reports CPU, memory, filesystem, and network metrics. The VM exporter reads the guest filesystem read-only. Prometheus data is retained for up to seven days, with a 1 GB size limit.
 
+## Security
+
+- **Web interfaces:** Uptime Kuma and Prometheus listen only on the VM's loopback interface. Prometheus has no login, so anyone with a shell on the VM can query it. Create the Uptime Kuma admin account right after deployment.
+- **Host metrics:** the host's Node Exporter listens on the libvirt bridge without authentication or encryption. Any VM on that network can read it. Restrict port 9100 with a firewall if you run VMs you do not trust.
+- **Containers:** all services run with `no-new-privileges`. Prometheus and Node Exporter also drop all Linux capabilities. Node Exporter can read the guest filesystem, subject to file permissions, and shares the guest's network and process namespaces.
+- **VM console:** VNC listens only on the host's loopback interface.
+- **Private files:** Git ignores Terraform state, variable files, the real inventory, and common key files. Terraform state is stored locally and unencrypted, so keep it and its backups private.
+
 ## Backup and restore
 
 A manual backup is stored on an external drive. The backup image passed an integrity check; a full restore has not yet been tested.
@@ -141,5 +204,10 @@ See the [backup and restore runbook](docs/backup-and-restore.md).
 
 ## Roadmap
 
-- Add automated Terraform and Ansible validation to the repository.
+- Rehearse a full restore from backup.
+- Automate the guest operating system installation.
 - Add a Grafana dashboard for host and VM metrics.
+
+## License
+
+[MIT](LICENSE)

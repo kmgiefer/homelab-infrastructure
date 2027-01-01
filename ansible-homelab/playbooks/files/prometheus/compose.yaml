@@ -1,6 +1,10 @@
 services:
   prometheus:
     image: prom/prometheus:v3.16.0
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     network_mode: host
     command:
       - --config.file=/etc/prometheus/prometheus.yml
@@ -15,6 +19,10 @@ services:
 
   node-exporter:
     image: quay.io/prometheus/node-exporter:v1.12.1
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     command:
       - --path.rootfs=/host
       - --web.listen-address=127.0.0.1:9100

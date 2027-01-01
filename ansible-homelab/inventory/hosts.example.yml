@@ -1,0 +1,14 @@
+---
+# Copy to hosts.yml and edit. hosts.yml is ignored by Git.
+all:
+  children:
+    ubuntu_servers:
+      hosts:
+        ubuntu-server:
+          ansible_host: ubuntu-server-01 # Hostname or IP address of the guest
+          ansible_user: your-user # Guest login with sudo access
+          system_timezone: Etc/UTC
+    libvirt_hosts:
+      hosts:
+        libvirt_host:
+          ansible_connection: local

@@ -21,3 +21,17 @@ crash.*.log
 
 # OS files
 .DS_Store
+
+# Local Ansible inventory and vault password files
+ansible-homelab/inventory/*
+!ansible-homelab/inventory/hosts.example.yml
+.vault_pass*
+vault-password*
+
+# SSH private keys
+id_rsa*
+id_ed25519*
+id_ecdsa*
+
+# Local tool settings
+.claude/

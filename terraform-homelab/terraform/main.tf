@@ -1,3 +1,5 @@
+# The disk is raw format. Its name keeps the original .qcow2 suffix because
+# renaming it would replace the volume.
 resource "libvirt_volume" "ubuntu_disk" {
   name          = "ubuntu-server.qcow2"
   pool          = "default"
@@ -8,6 +10,11 @@ resource "libvirt_volume" "ubuntu_disk" {
     format = {
       type = "raw"
     }
+  }
+
+  # Refuse any plan that would delete the VM's data.
+  lifecycle {
+    prevent_destroy = true
   }
 }
 
