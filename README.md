@@ -36,6 +36,18 @@ flowchart LR
 
 Terraform manages the VM definition and its storage. Ubuntu is installed on the disk by hand. Ansible configures Node Exporter on the virtualization host and uses SSH to configure the guest and deploy its Docker services. Prometheus collects metrics from both the VM and the host. Uptime Kuma checks TCP availability on the host and guest.
 
+## Screenshots
+
+These come from a local demo of the same Uptime Kuma and Prometheus versions, with placeholder names and addresses. They do not show the live homelab.
+
+**Uptime Kuma** checks TCP services on the host and the VM:
+
+![Uptime Kuma dashboard with three TCP monitors, all up](docs/images/uptime-kuma.png)
+
+**Prometheus** scrapes itself, the VM, and the host:
+
+![Prometheus target health page with the libvirt-host, prometheus, and ubuntu-vm targets up](docs/images/prometheus-targets.png)
+
 ## Technology
 
 | Layer | Technology | Purpose |
@@ -69,7 +81,8 @@ homelab-infrastructure/
 │   │           └── compose.yaml
 │   └── requirements.yml
 ├── docs/
-│   └── backup-and-restore.md
+│   ├── backup-and-restore.md
+│   └── images/
 ├── terraform-homelab/
 │   └── terraform/
 │       ├── .terraform.lock.hcl
